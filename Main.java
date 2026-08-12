@@ -3,19 +3,7 @@ import java.util.List;
 import java.util.Scanner;
 import java.util.stream.Collectors;
 
-/**
- * Main driver — maintains all runtime state and runs the interactive menu.
- *
- * All OOP concepts are wired together here:
- *   ENCAPSULATION      — Player/Team state mutated only through their own methods.
- *   INHERITANCE        — TeamMatch / SoloMatch stored as MatchBase references.
- *   POLYMORPHISM       — match.play() dispatches without knowing the concrete type.
- *   ABSTRACTION        — menu code only depends on MatchBase, Game, etc. contracts.
- *   ASSOCIATION        — Team has Players; Match has Teams/Players and a Game.
- *   FILE OPERATIONS    — full state (players, teams, matches) persisted on exit.
- *   EXCEPTION HANDLING — DuplicatePlayerException, InvalidTeamSizeException,
- *                        and GameTypeMismatchException caught and reported cleanly.
- */
+
 public class Main {
 
     // ── State ─────────────────────────────────────────────────────────────────
@@ -26,11 +14,11 @@ public class Main {
     private static int playerIDCounter = 1;
     private static int teamIDCounter   = 1;
 
-    // ── Entry Point ───────────────────────────────────────────────────────────
+    //Entry Point 
     @SuppressWarnings("unchecked")
     public static void main(String[] args) {
 
-        // ── Load saved state ──────────────────────────────────────────────────
+        // Load saved state
         Object lp = FileManager.load("players.dat");
         Object lt = FileManager.load("teams.dat");
         Object lm = FileManager.load("matches.dat");
@@ -49,7 +37,7 @@ public class Main {
         System.out.println("║    🎮 Esports Tournament System v2.0 🎮  ║");
         System.out.println("╚══════════════════════════════════════════╝");
 
-        // ── Main Menu Loop ────────────────────────────────────────────────────
+        // Main Menu Loop
         while (true) {
             printMenu();
             String choice = scanner.nextLine().trim();
@@ -70,27 +58,18 @@ public class Main {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // 1. ADD PLAYER
-    // ═══════════════════════════════════════════════════════════════════════════
-    /**
-     * Flaw 1 fix: validates for duplicate name and IGN before creating the player.
-     * Throws DuplicatePlayerException — caught here and reported to the user.
-     */
     private static void addPlayer(Scanner sc) {
         System.out.print("Real name: ");
         String name = sc.nextLine().trim();
         System.out.print("In-game name: ");
         String ign  = sc.nextLine().trim();
-
-        // Flaw 3 fix: player must declare a game type
         System.out.println("Game type ~ 1: FPS   2: MOBA   3: SPORTS");
         System.out.print("Choice: ");
         GameType gt = parseGameType(sc.nextLine().trim());
         if (gt == null) { System.out.println("❌ Invalid game type."); return; }
 
         try {
-            checkDuplicate(name, ign);                          // throws if duplicate
+            checkDuplicate(name, ign);                       
             Player p = new Player(playerIDCounter++, name, ign, gt);
             players.add(p);
             System.out.println("✅ Player added: " + p);
@@ -99,11 +78,6 @@ public class Main {
         }
     }
 
-    /**
-     * Flaw 1 fix: checks both name and IGN against existing players.
-     * EXCEPTION HANDLING — throws DuplicatePlayerException rather than returning
-     * a boolean, so the caller is forced to handle it.
-     */
     private static void checkDuplicate(String name, String ign) throws DuplicatePlayerException {
         for (Player p : players) {
             if (p.getName().equalsIgnoreCase(name)) {
@@ -116,15 +90,6 @@ public class Main {
             }
         }
     }
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // 2. CREATE TEAM
-    // ═══════════════════════════════════════════════════════════════════════════
-    /**
-     * Flaw 3 fix: team type is selected first; only matching unassigned players shown.
-     * Flaw 4 fix: addPlayer() enforces the 5-player cap; loop stops at MAX_SIZE.
-     * Flaw 5 fix: selected players are marked inTeam=true and hidden from future lists.
-     */
     private static void createTeam(Scanner sc) {
         System.out.println("Game type for this team — 1: FPS   2: MOBA   (SPORTS teams not needed for solo)");
         System.out.print("Choice: ");
@@ -134,7 +99,6 @@ public class Main {
             return;
         }
 
-        // Flaw 3 + 5 fix: filter by game type AND availability
         List<Player> available = players.stream()
                 .filter(p -> p.getGameType() == gt && !p.isInTeam())
                 .collect(Collectors.toList());
@@ -177,12 +141,10 @@ public class Main {
             toAdd.add(chosen);
             System.out.println("  ✔ Added: " + chosen.getInGameName());
         }
-
-        // Commit: add to team and mark as assigned
         for (Player p : toAdd) {
             try {
-                team.addPlayer(p);           // Flaw 4 fix: throws if > 5
-                p.setInTeam(true);           // Flaw 5 fix: remove from pool
+                team.addPlayer(p);          
+                p.setInTeam(true);           
             } catch (InvalidTeamSizeException e) {
                 System.out.println("❌ " + e.getMessage());
                 return;
@@ -192,16 +154,7 @@ public class Main {
         teams.add(team);
         System.out.println("✅ Team '" + teamName + "' created with " + team.getMembers().size() + " players.");
     }
-
-    // ═══════════════════════════════════════════════════════════════════════════
-    // 3 & 4. PLAY TEAM MATCH  (FPS or MOBA)
-    // ═══════════════════════════════════════════════════════════════════════════
-    /**
-     * Flaw 3 fix: only teams of the requested GameType are shown.
-     * Flaw 4 fix: TeamMatch.play() validates the 5-player floor and throws.
-     */
     private static void playTeamMatch(Scanner sc, GameType gt) {
-        // Flaw 3 fix: filter teams by game type
         List<Team> eligible = teams.stream()
                 .filter(t -> t.getGameType() == gt)
                 .collect(Collectors.toList());
@@ -227,9 +180,8 @@ public class Main {
         Game game = (gt == GameType.FPS) ? new FPSGame() : new MOBAGame();
 
         try {
-            // INHERITANCE + POLYMORPHISM: stored as MatchBase, concrete type is TeamMatch
             MatchBase match = new TeamMatch(eligible.get(idxA), eligible.get(idxB), game);
-            match.play();                    // Polymorphism: dispatches to TeamMatch.play()
+            match.play();                   
             matches.add(match);
             System.out.println("\n📋 Result: " + match.getSummary());
         } catch (GameTypeMismatchException e) {
@@ -239,15 +191,7 @@ public class Main {
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // 5. PLAY SOLO SPORTS MATCH
-    // ═══════════════════════════════════════════════════════════════════════════
-    /**
-     * Flaw 6 fix: new 1v1 mode. Uses SoloMatch (extends MatchBase) and SportsGame.
-     * Flaw 3 fix: only SPORTS-type players are shown.
-     */
     private static void playSoloMatch(Scanner sc) {
-        // Flaw 3 fix: only SPORTS players shown
         List<Player> sportPlayers = players.stream()
                 .filter(p -> p.getGameType() == GameType.SPORTS)
                 .collect(Collectors.toList());
@@ -275,22 +219,18 @@ public class Main {
         }
 
         try {
-            // POLYMORPHISM: stored as MatchBase, concrete type is SoloMatch
             MatchBase match = new SoloMatch(
                     sportPlayers.get(idxA), sportPlayers.get(idxB), new SportsGame());
-            match.play();            // Polymorphism: dispatches to SoloMatch.play()
+            match.play();            
             matches.add(match);
             System.out.println("\n📋 Result: " + match.getSummary());
         } catch (GameTypeMismatchException e) {
             System.out.println("❌ Type error: " + e.getMessage());
         } catch (InvalidTeamSizeException e) {
-            System.out.println("❌ " + e.getMessage());   // never thrown by SoloMatch, safe
+            System.out.println("❌ " + e.getMessage()); 
         }
     }
 
-    // ═══════════════════════════════════════════════════════════════════════════
-    // DISPLAY HELPERS
-    // ═══════════════════════════════════════════════════════════════════════════
     private static void showPlayers() {
         if (players.isEmpty()) { System.out.println("⚠️  No players registered."); return; }
         System.out.println("\n===== ALL PLAYERS =====");
@@ -318,11 +258,6 @@ public class Main {
         }
     }
 
-    // ── Exit & Save ───────────────────────────────────────────────────────────
-    /**
-     * FILE OPERATIONS: saves all three lists to separate .dat files.
-     * Demonstrated here; mechanism is inside FileManager.
-     */
     private static void exitAndSave(Scanner sc) {
         FileManager.save("players.dat", players);
         FileManager.save("teams.dat",   teams);
@@ -331,7 +266,6 @@ public class Main {
         sc.close();
     }
 
-    // ── Utility ───────────────────────────────────────────────────────────────
     private static void printMenu() {
         System.out.println("\n╔─────────── MENU ──────────────────╗");
         System.out.println("║ 1. Add Player                     ║");
@@ -358,7 +292,7 @@ public class Main {
         System.out.print("Enter number: ");
     }
 
-    /** Returns -2 for "0" (cancel), -1 for invalid, 0-based index otherwise. */
+
     private static int parseIndex(String input, int max) {
         try {
             int i = Integer.parseInt(input);
